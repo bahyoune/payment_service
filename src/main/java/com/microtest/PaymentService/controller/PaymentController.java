@@ -7,12 +7,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("payment")
+@RequestMapping("/api/v1/payment")
 public class PaymentController {
 
     @GetMapping("/{productId}/availability")
     public ResponseEntity<Boolean> testPayment(@PathVariable String productId) {
-
         boolean res = !"out-of-stock".equalsIgnoreCase(productId);
 
     return   ResponseEntity.ok(res);
