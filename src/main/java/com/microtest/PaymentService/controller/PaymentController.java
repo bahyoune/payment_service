@@ -13,8 +13,9 @@ public class PaymentController {
     @GetMapping("/{productId}/availability")
     public ResponseEntity<Boolean> testPayment(@PathVariable String productId) {
         boolean res = !"out-of-stock".equalsIgnoreCase(productId);
-
     return   ResponseEntity.ok(res);
-
     }
+
+
+
 }
