@@ -9,12 +9,13 @@ public class kafkaConsumer {
 
     @KafkaListener(topics = "${app.kafka.topic.order}", groupId = "${spring.kafka.consumer.group-id}",
             containerFactory = "kafkaListenerContainerFactory")
-    public void consume(OrderEvent event) {
-        System.out.println("📥 received event: " + event);
 
+    public void consume(OrderEvent event) {
         if ("1".equals(event.getOrderId())) {
             throw new RuntimeException("Processing failed for event: " + event);
         }
+
+        System.out.println("📥 received event: " + event);
     }
 
 }
