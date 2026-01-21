@@ -1,8 +1,11 @@
 package com.microtest.PaymentService.bean;
 
+import com.microtest.PaymentService.enums.OrderStatus;
 import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.Date;
 import java.util.List;
@@ -11,26 +14,18 @@ import java.util.List;
 @Builder
 @Entity
 @Table(name = "ORDERS")
+@NoArgsConstructor
+@AllArgsConstructor
 public class Orders {
 
-    private static final long serialVersionID = 1L;
-
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 80)
-    private String name;
-
-    @Column(nullable = false)
+    private String userId;
     private double amount;
 
-    private boolean state;
-
-    @Temporal(TemporalType.TIMESTAMP)
-    private Date d0;
-
-    @OneToMany(mappedBy = "order")
-    private List<Payment> payments;
+    @Enumerated(EnumType.STRING)
+    private OrderStatus status;
 
 }
