@@ -1,7 +1,7 @@
 package com.microtest.PaymentService.config.kafka;
 
+import com.microtest.PaymentService.handlingError.InvalidAmountException;
 import org.apache.kafka.clients.admin.NewTopic;
-import org.apache.kafka.common.TopicPartition;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,7 +28,6 @@ public class KafkaTopicConfig {
     private short replicate_DLT;
 
 
-
     @Bean
     public NewTopic orderTopic() {
         return new NewTopic(topics,
@@ -46,13 +45,21 @@ public class KafkaTopicConfig {
 
     @Bean
     public DefaultErrorHandler errorHandler(KafkaTemplate<Object, Object> kafkaTemplate) {
-        FixedBackOff fixedBackOff = new FixedBackOff(2000L, 3);
+        DeadLetterPublishingRecoverer recoverer =
+                new DeadLetterPublishingRecoverer(kafkaTemplate);
 
-        DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate,
-                (record, ex)
-                        -> new TopicPartition(record.topic() + ".DLT", record.partition()));
+        DefaultErrorHandler handler =
+                new DefaultErrorHandler(
+                        recoverer,
+                        new FixedBackOff(1000L, 3) // no retry
+                );
 
-        return new DefaultErrorHandler(recoverer, fixedBackOff);
+        //  Mark business exceptions as NON-retryable
+        handler.addNotRetryableExceptions(
+                InvalidAmountException.class
+        );
+
+        return handler;
     }
 
 }

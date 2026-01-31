@@ -3,6 +3,7 @@ package com.microtest.PaymentService.controller;
 import com.microtest.PaymentService.service.PaymentService;
 import com.microtest.event.PaymentStatusEvent;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -15,6 +16,12 @@ public class PaymentController {
 
     @Autowired
     private PaymentService paymentService;
+
+
+    @GetMapping("/testInstance")
+    public String testInstance() {
+        return "Handled by payment-service instance: " + System.getenv("HOSTNAME");
+    }
 
     @GetMapping("/{productId}/availability")
     public ResponseEntity<Boolean> testPayment(@PathVariable String productId) {
