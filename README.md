@@ -43,7 +43,7 @@ Typical use cases:
 **Example**
 
 ```
-Order Service → Payment Service → Database
+Order Service -> Payment Service -> Database
 ```
 
 This communication:
@@ -93,9 +93,9 @@ Order Service
    
 Payment Service
    │
-   ├── PaymentSucceeded → Kafka
+   ├── PaymentSucceeded -> Kafka
    │
-   └── PaymentFailed → Kafka
+   └── PaymentFailed -> Kafka
 ```
 
 Each service:
@@ -147,8 +147,8 @@ The Payment Service enforces **idempotent processing** using a unique key:
 ### Idempotency Strategy
 
 1. Check if the payment has already been processed
-2. If yes → ignore the event
-3. If no → process and persist
+2. If yes -> ignore the event
+3. If no -> process and persist
 4. Store the idempotency key
 
 This guarantees:
