@@ -16,17 +16,23 @@ public class PaymentConsumer {
     private PaymentService paymentService;
 
 
-    @KafkaListener(
-            topics = "${app.kafka.topic.order}",
-            groupId = "${spring.kafka.consumer.group-id}")
-    public void consumeSaga(OrderCreateEvent event) {
-        paymentService.process(event);
-    }
-
+    //old_clean_code: consume
+    //new_clean_code: consumeOrderInKafka
     @KafkaListener(
             topics = "${app.kafka.topic.ordercreate}",
             groupId = "${spring.kafka.consumer.group-id}")
-    public void consume(OrderEvent event) {
-        paymentService.consume(event);
+    public void consumeOrderInKafka(OrderEvent event) {
+        paymentService.consumeOrderInKafka(event);
     }
+
+    //old_clean_code: consumeSaga
+    //new_clean_code: sagaProcess
+    @KafkaListener(
+            topics = "${app.kafka.topic.order}",
+            groupId = "${spring.kafka.consumer.group-id}")
+    public void sagaProcess(OrderCreateEvent event) {
+        paymentService.sagaProcess(event);
+    }
+
+
 }

@@ -24,7 +24,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                                 .requestMatchers("/actuator/**").permitAll()
                                 .requestMatchers("/internal/v1/payment/**").permitAll()
-                                .anyRequest().authenticated() // Require authentication for /auth/user/**
+                                .anyRequest().denyAll() // Require authentication for /auth/user/**
                 )
                 .oauth2ResourceServer(oauth2 ->
                         oauth2.jwt(jwt ->

@@ -10,8 +10,10 @@ import java.util.Optional;
 
 public interface PaymentRepo  extends JpaRepository<Payment, Long> {
 
+    //old_clean_code: getPaymentByOrderId
+    //new_clean_code: getPaymentByOrderIdAndStatus
     @Query(
             value = "select od from Payment od where od.orderId = :orderId and od.status = :status"
     )
-    Optional<Payment> getPaymentByOrderId(@Param("orderId") Long orderId, @Param("status") PaymentStatus status);
+    Optional<Payment> getPaymentByOrderIdAndStatus(@Param("orderId") Long orderId, @Param("status") PaymentStatus status);
 }

@@ -6,13 +6,13 @@ import com.microtest.event.PaymentStatusEvent;
 
 public interface PaymentService {
 
-    PaymentStatusEvent getResponseStatus(Long orderId);
+    PaymentStatusEvent getPaymentStatus(Long orderId);
 
-    void consume(OrderEvent event);
+    void consumeOrderInKafka(OrderEvent event);
 
-    void consumeDLT(OrderEvent event, String error);
+    void consumeOrderInKafkaDLT(OrderEvent event, String error);
 
-    void process(OrderCreateEvent event);
+    void sagaProcess(OrderCreateEvent event);
 
-    void handleDlt(OrderCreateEvent event, String error);
+    void sagaProcessDlt(OrderCreateEvent event, String error);
 }

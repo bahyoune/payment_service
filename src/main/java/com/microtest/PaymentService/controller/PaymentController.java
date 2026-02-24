@@ -23,15 +23,17 @@ public class PaymentController {
         return "Handled by payment-service instance: " + System.getenv("HOSTNAME");
     }
 
+    //old_clean_code: testPayment
+    //new_clean_code: OrderFeignService
     @GetMapping("/{productId}/availability")
-    public ResponseEntity<Boolean> testPayment(@PathVariable String productId) {
+    public ResponseEntity<Boolean> findOrderForProductExist(@PathVariable String productId) {
         boolean res = "check".equalsIgnoreCase(productId);
         return ResponseEntity.ok(res);
     }
 
-    @GetMapping("/{orderId}")
+    @GetMapping("/{orderId}/status")
     public PaymentStatusEvent getPaymentStatus(@PathVariable Long orderId) {
-        return paymentService.getResponseStatus(orderId);
+        return paymentService.getPaymentStatus(orderId);
     }
 
 

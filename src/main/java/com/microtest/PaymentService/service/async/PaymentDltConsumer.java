@@ -16,26 +16,30 @@ public class PaymentDltConsumer {
     @Autowired
     private PaymentService paymentService;
 
+    //old_clean_code: consumeDlt
+    //new_clean_code: consumeOrderInKafkaDLT
     @KafkaListener(
             topics = "${app.kafka.dlt.ordercreate}",
             groupId = "${spring.kafka.consumer.group-id}"
     )
-    public void consumeDlt(
+    public void consumeOrderInKafkaDLT(
             OrderEvent event,
             @Header(KafkaHeaders.EXCEPTION_MESSAGE) String error
     ) {
-        paymentService.consumeDLT(event, error);
+        paymentService.consumeOrderInKafkaDLT(event, error);
     }
 
 
+    //old_clean_code: consumeSagaDlt
+    //new_clean_code: sagaProcessDlt
     @KafkaListener(
             topics = "${app.kafka.dlt.order}",
             groupId = "${spring.kafka.consumer.group-id}"
     )
-    public void consumeSagaDlt(
+    public void sagaProcessDlt(
             OrderCreateEvent event,
             @Header(KafkaHeaders.EXCEPTION_MESSAGE) String error
     ) {
-        paymentService.handleDlt(event, error);
+        paymentService.sagaProcessDlt(event, error);
     }
 }
