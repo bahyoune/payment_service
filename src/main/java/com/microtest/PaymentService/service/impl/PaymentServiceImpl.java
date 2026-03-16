@@ -1,19 +1,19 @@
-package com.microtest.PaymentService.service;
+package com.microtest.PaymentService.service.impl;
 
-import com.microtest.PaymentService.bean.Payment;
-import com.microtest.PaymentService.bean.ProcessedPayment;
+import com.microtest.PaymentService.entity.Payment;
+import com.microtest.PaymentService.entity.ProcessedPayment;
 import com.microtest.PaymentService.enums.PaymentStatus;
-import com.microtest.PaymentService.handlingError.InvalidAmountException;
-import com.microtest.PaymentService.repo.PaymentRepo;
-import com.microtest.PaymentService.repo.ProcessedPaymentRepo;
+import com.microtest.PaymentService.exception.InvalidAmountException;
+import com.microtest.PaymentService.repository.PaymentRepository;
+import com.microtest.PaymentService.repository.ProcessedPaymentRepository;
+import com.microtest.PaymentService.kafka.KafkaPublish;
+import com.microtest.PaymentService.service.PaymentService;
 import com.microtest.event.OrderCreateEvent;
 import com.microtest.event.OrderEvent;
 import com.microtest.event.PaymentStatusEvent;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -24,32 +24,21 @@ import java.util.Optional;
 @Slf4j
 public class PaymentServiceImpl implements PaymentService {
 
-    @Value("${app.kafka.topic.paymentSuccess}")
-    private String paymentSuccess;
-    @Value("${app.kafka.topic.paymentFailed}")
-    private String paymentFailed;
-    private final KafkaTemplate<String, Object> kafkaTemplate;
-    @Autowired
-    private PaymentRepo paymentRepo;
-    @Autowired
-    private ProcessedPaymentRepo processedPaymentRepo;
 
-    public PaymentServiceImpl(KafkaTemplate<String, Object> kafkaTemplate) {
-        this.kafkaTemplate = kafkaTemplate;
-    }
+    @Autowired
+    private PaymentRepository paymentRepo;
+    @Autowired
+    private ProcessedPaymentRepository processedPaymentRepo;
+
+    @Autowired
+    private KafkaPublish kafkaPublish;
+
 
     //<editor-fold defaultState="collapsed" desc="Payment status Event">
-    //old_clean_code: getResponseStatus
-    //new_clean_code: getPaymentStatus
     public PaymentStatusEvent getPaymentStatus(Long orderId) {
-        //old_clean_code: getResponseStatus
-        //new_clean_code: payment status in process...
-        log.info("PaymentService: payment status in process...");
         Optional<Payment> paymentOptional = paymentRepo.getPaymentByOrderIdAndStatus(orderId, PaymentStatus.SUCCESS);
 
         if (paymentOptional.isPresent()) {
-            //old_clean_code: Success
-            //new_clean_code: OrderId: {} payment status process Succeeded
             log.info("PaymentService: OrderId: {} payment status process Succeeded", orderId);
             return PaymentStatusEvent.builder()
                     .OrderId(orderId)
@@ -57,8 +46,6 @@ public class PaymentServiceImpl implements PaymentService {
                     .build();
         }
 
-        //old_clean_code: Not Found or Failed
-        //new_clean_code: OrderId: {} payment status process Not Found or Failed
         log.warn("PaymentService: OrderId: {} payment status process Not Found or Failed", orderId);
         return PaymentStatusEvent.builder()
                 .OrderId(orderId)
@@ -68,10 +55,8 @@ public class PaymentServiceImpl implements PaymentService {
     //</editor-fold>
 
     // <editor-fold defaultState="collapsed" desc="Simple test of Kafka communication">
-    //old_clean_code: consume
-    //new_clean_code: consumeOrderInKafka
     public void consumeOrderInKafka(OrderEvent event) {
-        if ("1".equals(event.getOrderId())) {
+        if (event.orderId().equals(1L)) {
             throw new RuntimeException("Processing failed for event: " + event);
         }
         log.info("PaymentService: received event: {} ", event);
@@ -79,10 +64,8 @@ public class PaymentServiceImpl implements PaymentService {
         // store in DB, send alert, trigger manual review...
     }
 
-    //old_clean_code: consumeDLT
-    //new_clean_code: consumeOrderInKafka
     public void consumeOrderInKafkaDLT(OrderEvent event, String error) {
-        log.warn("PaymentService: Payment failed for order {} - reason: {}", event.getOrderId(), error);
+        log.warn("PaymentService: Payment failed for order {} - reason: {}", event.orderId(), error);
         System.err.println("⚠️ Received from DLT: " + event);
         // store in DB, send alert, trigger manual review...
     }
@@ -90,16 +73,11 @@ public class PaymentServiceImpl implements PaymentService {
 
     //<editor-fold defaultState="collapsed" desc="Payment Process + idempotency + DLT -> Saga">
     //<editor-fold defaultState="collapsed" desc="Payment Process + idempotency ">
-    //the last function contain the idempotency logic + kafka event + payment logic
-    //in clean code function is recommended to be not surcharged by 2 different type of execution
-    //if a function have more than one type of execution split to a make the function clean
-    //old_clean_code: process
-    //new_clean_code: sagaProcess
     @Transactional
     public void sagaProcess(OrderCreateEvent event) {
-
-        if (processedPaymentRepo.existsById(event.orderId())) {
-            log.warn("PaymentService: Payment already handled {}", event.orderId());
+        //Idempotency verification
+        if (processedPaymentRepo.findByOrderId(event.orderId()).isPresent()) {
+            log.warn("Payment already handled {}", event.orderId());
             return;
         }
 
@@ -110,15 +88,13 @@ public class PaymentServiceImpl implements PaymentService {
         createPayment(event, true);
         createIdempotency(event.orderId(), true, null);
 
+        log.info("OrderId= {} payment succeeded Charging {} ", event.orderId(), event.amount());
 
-        //old_clean_code: Charging {}
-        //new_clean_code: PaymentService: OrderId= {} payment succeeded Charging {}
-        log.info("PaymentService: OrderId= {} payment succeeded Charging {} ",event.orderId(), event.amount());
-
-        publishPaymentResult(event.orderId().toString(), true, PaymentStatusEvent.builder()
+        kafkaPublish.publishPaymentResult(event.orderId().toString(), true, PaymentStatusEvent.builder()
                 .OrderId(event.orderId())
                 .reason("COMPLETED")
-                .build() );
+                .build());
+
     }
     //</editor-fold>
 
@@ -128,7 +104,8 @@ public class PaymentServiceImpl implements PaymentService {
     @Transactional
     public void sagaProcessDlt(OrderCreateEvent event, String error) {
 
-        if (processedPaymentRepo.existsById(event.orderId())) {
+        //Idempotency verification
+        if (processedPaymentRepo.findByOrderId(event.orderId()).isPresent()) {
             log.warn("DLT already handled for order {}", event.orderId());
             return;
         }
@@ -138,15 +115,16 @@ public class PaymentServiceImpl implements PaymentService {
 
         log.warn("Payment FAILED permanently for order {} - reason: {}", event.orderId(), error);
 
-        publishPaymentResult(event.orderId().toString(), false, PaymentStatusEvent.builder()
+        kafkaPublish.publishPaymentResult(event.orderId().toString(), false, PaymentStatusEvent.builder()
                 .OrderId(event.orderId())
                 .reason(error)
-                .build() );
+                .build());
+
     }
     //</editor-fold>
 
     //<editor-fold defaultState="collapsed" desc="Payment Process in DB">
-    private void createPayment(OrderCreateEvent event, boolean success) {
+    public void createPayment(OrderCreateEvent event, boolean success) {
         Payment payment = Payment.builder()
                 .orderId(event.orderId())
                 .amount(event.amount())
@@ -158,43 +136,23 @@ public class PaymentServiceImpl implements PaymentService {
         } else {
             payment.setStatus(PaymentStatus.FAILED);
         }
-
         paymentRepo.save(payment);
     }
 
-    private void createIdempotency(Long orderId, boolean status, String error) {
+    public void createIdempotency(Long orderId, boolean status, String error) {
+
+        ProcessedPayment idempotency = ProcessedPayment.builder()
+                .orderId(orderId)
+                .processedAt(Instant.now())
+                .errorMessage(error)
+                .build();
 
         if (status) {
-            processedPaymentRepo.save(ProcessedPayment.builder()
-                    .orderId(orderId)
-                    .status("SUCCESS")
-                    .processedAt(Instant.now())
-                    .build()
-            );
-        }else {
-            processedPaymentRepo.save(ProcessedPayment.builder()
-                    .orderId(orderId)
-                    .status("FAILED")
-                    .errorMessage(error)
-                    .processedAt(Instant.now())
-                    .build());
+            idempotency.setStatus("SUCCESS");
+        } else {
+            idempotency.setStatus("FAILED");
         }
-
-    }
-
-    private void publishPaymentResult(String orderId, boolean status, PaymentStatusEvent event) {
-        String topicPayment;
-        if (status) {
-            topicPayment = paymentSuccess;
-        }else {
-           topicPayment = paymentFailed;
-        }
-
-        kafkaTemplate.send(
-                topicPayment,
-                orderId,
-                event
-        );
+        processedPaymentRepo.save(idempotency);
     }
     //</editor-fold>
     //</editor-fold>

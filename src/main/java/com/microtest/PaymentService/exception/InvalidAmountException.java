@@ -1,4 +1,4 @@
-package com.microtest.PaymentService.handlingError;
+package com.microtest.PaymentService.exception;
 
 public class InvalidAmountException extends RuntimeException{
     public InvalidAmountException(String message) {

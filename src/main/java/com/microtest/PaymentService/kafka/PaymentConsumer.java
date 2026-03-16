@@ -1,23 +1,25 @@
-package com.microtest.PaymentService.service.async;
+package com.microtest.PaymentService.kafka;
 
 import com.microtest.PaymentService.service.PaymentService;
 import com.microtest.event.OrderCreateEvent;
 import com.microtest.event.OrderEvent;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.annotation.RetryableTopic;
+import org.springframework.retry.annotation.Backoff;
 import org.springframework.stereotype.Component;
 
 @Component
-@Slf4j
 public class PaymentConsumer {
 
     @Autowired
     private PaymentService paymentService;
 
-
-    //old_clean_code: consume
-    //new_clean_code: consumeOrderInKafka
+    @RetryableTopic(
+            attempts = "3",
+            backoff = @Backoff(delay = 1000),
+            dltTopicSuffix = "-dlt"
+    )
     @KafkaListener(
             topics = "${app.kafka.topic.ordercreate}",
             groupId = "${spring.kafka.consumer.group-id}")
@@ -25,8 +27,11 @@ public class PaymentConsumer {
         paymentService.consumeOrderInKafka(event);
     }
 
-    //old_clean_code: consumeSaga
-    //new_clean_code: sagaProcess
+    @RetryableTopic(
+            attempts = "3",
+            backoff = @Backoff(delay = 1000),
+            dltTopicSuffix = "-dlt"
+    )
     @KafkaListener(
             topics = "${app.kafka.topic.order}",
             groupId = "${spring.kafka.consumer.group-id}")

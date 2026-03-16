@@ -1,4 +1,4 @@
-package com.microtest.PaymentService.handlingError;
+package com.microtest.PaymentService.exception;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;

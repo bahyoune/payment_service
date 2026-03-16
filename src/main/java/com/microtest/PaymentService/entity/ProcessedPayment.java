@@ -1,4 +1,4 @@
-package com.microtest.PaymentService.bean;
+package com.microtest.PaymentService.entity;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;

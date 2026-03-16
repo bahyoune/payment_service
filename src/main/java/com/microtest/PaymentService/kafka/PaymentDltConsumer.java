@@ -1,4 +1,4 @@
-package com.microtest.PaymentService.service.async;
+package com.microtest.PaymentService.kafka;
 
 import com.microtest.PaymentService.service.PaymentService;
 import com.microtest.event.OrderCreateEvent;
@@ -16,8 +16,6 @@ public class PaymentDltConsumer {
     @Autowired
     private PaymentService paymentService;
 
-    //old_clean_code: consumeDlt
-    //new_clean_code: consumeOrderInKafkaDLT
     @KafkaListener(
             topics = "${app.kafka.dlt.ordercreate}",
             groupId = "${spring.kafka.consumer.group-id}"
@@ -30,10 +28,10 @@ public class PaymentDltConsumer {
     }
 
 
-    //old_clean_code: consumeSagaDlt
-    //new_clean_code: sagaProcessDlt
+
     @KafkaListener(
-            topics = "${app.kafka.dlt.order}",
+            topics = "orders-topic3-dlt",
+//            topics = "${app.kafka.dlt.order}",
             groupId = "${spring.kafka.consumer.group-id}"
     )
     public void sagaProcessDlt(

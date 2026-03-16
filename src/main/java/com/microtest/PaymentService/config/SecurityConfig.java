@@ -1,4 +1,4 @@
-package com.microtest.PaymentService.config.jwt;
+package com.microtest.PaymentService.config;
 
 import lombok.AllArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -23,8 +23,8 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable) // Disable CSRF for simplicity
                 .authorizeHttpRequests(auth -> auth
                                 .requestMatchers("/actuator/**").permitAll()
-                                .requestMatchers("/internal/v1/payment/**").permitAll()
-                                .anyRequest().denyAll() // Require authentication for /auth/user/**
+                                .requestMatchers("/internal/v1/payment/**").hasRole("ADMIN")
+                                .anyRequest().authenticated() // Require authentication for /auth/user/**
                 )
                 .oauth2ResourceServer(oauth2 ->
                         oauth2.jwt(jwt ->
@@ -41,7 +41,7 @@ public class SecurityConfig {
         JwtGrantedAuthoritiesConverter converter =
                 new JwtGrantedAuthoritiesConverter();
 
-        converter.setAuthorityPrefix(""); // already ROLE_
+        converter.setAuthorityPrefix("ROLE_"); // already ROLE_
         converter.setAuthoritiesClaimName("roles");
 
         JwtAuthenticationConverter authConverter =

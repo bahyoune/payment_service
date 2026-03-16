@@ -23,8 +23,7 @@ public class PaymentController {
         return "Handled by payment-service instance: " + System.getenv("HOSTNAME");
     }
 
-    //old_clean_code: testPayment
-    //new_clean_code: OrderFeignService
+
     @GetMapping("/{productId}/availability")
     public ResponseEntity<Boolean> findOrderForProductExist(@PathVariable String productId) {
         boolean res = "check".equalsIgnoreCase(productId);

@@ -1,184 +1,382 @@
-# Payment Service
+# Payment Service — Event-Driven Payment Processing & Reliability (v3)
 
-The **Payment Service** is responsible for **processing and managing payments** in a distributed microservices environment.
+> Cloud-native payment microservice responsible for payment processing, Kafka-based saga participation, idempotent message handling, retry and Dead Letter Topic management, and reliable payment event publication.
+
+![Java](https://img.shields.io/badge/Java-17+-orange)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.x-brightgreen)
+![Kafka](https://img.shields.io/badge/Kafka-Event--Driven-black)
+![DLT](https://img.shields.io/badge/Kafka-DLT-critical)
+![Architecture](https://img.shields.io/badge/Architecture-Microservices-blue)
+![Tests](https://img.shields.io/badge/Tests-Repository%20%7C%20Unit%20%7C%20Slice%20%7C%20Integration-informational)
+![Observability](https://img.shields.io/badge/Observability-OpenTelemetry-purple)
+![Docker](https://img.shields.io/badge/Docker-Supported-2496ED)
+
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Key Features](#key-features)
+- [Architecture Role](#architecture-role)
+- [Communication Model](#communication-model)
+- [Saga Participation](#saga-participation)
+- [Idempotency Strategy](#idempotency-strategy)
+- [Kafka Reliability Model](#kafka-reliability-model)
+- [Dead Letter Topic (DLT)](#dead-letter-topic-dlt)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Domain Model](#domain-model)
+- [Kafka Topics](#kafka-topics)
+- [API Endpoints](#api-endpoints)
+- [Kafka Publishing Design](#kafka-publishing-design)
+- [Validation & Error Handling](#validation--error-handling)
+- [Security](#security)
+- [Configuration](#configuration)
+- [Run Locally](#run-locally)
+- [Run with Docker](#run-with-docker)
+- [Testing Strategy](#testing-strategy)
+- [Observability](#observability)
+- [Version History](#version-history)
+- [Roadmap](#roadmap)
+- [Author](#author)
+
+---
+
+## Overview
+
+The **Payment Service** is responsible for **processing and managing payments** in a distributed microservice architecture.
 
 It supports both:
 
-* **Synchronous communication** (HTTP) for querying payment data
-* **Asynchronous communication** (Kafka) for reliable, event-driven payment processing
+- synchronous communication for payment queries
+- asynchronous Kafka communication for event-driven payment execution
+- saga participation for distributed consistency
+- idempotent handling of messages
+- retry and dead-letter strategies for resilient processing
 
-The service is designed with **Saga Pattern**, **Idempotency**, and **Fault Tolerance** to guarantee **consistency and correctness** in a distributed system.
+This service is part of the **Cloud Native Architecture v3** and is designed to be:
 
----
-
-## Responsibilities
-
-The Payment Service handles:
-
-* Payment creation and validation
-* Payment persistence and retrieval
-* Participation in **Saga workflows**
-* Publishing payment events to Kafka
-* Consuming payment commands from Kafka
-* Idempotent processing (no duplicate payments)
-* Error handling with retries and DLT
+- scalable
+- reliable
+- fault-tolerant
+- event-driven
+- production-oriented
 
 ---
 
-## Communication Patterns
+## Key Features
 
-### Synchronous Communication (HTTP)
+- Payment creation and validation
+- Payment persistence and retrieval
+- Participation in saga workflows
+- Kafka-based asynchronous payment processing
+- Kafka-based payment result publishing
+- Idempotent processing to prevent duplicates
+- Retry and Dead Letter Topic support
+- Decoupled Kafka publishing through a dedicated `KafkaPublish` component
+- Repository, unit, slice, and integration test coverage
+- Dockerized execution support
 
-The service exposes internal HTTP endpoints used by:
+---
 
-* API Gateway
-* Other internal services (e.g. Order Service)
+## Architecture Role
 
-Typical use cases:
+The Payment Service acts as the **payment execution component** of the platform.
 
-* Fetch payment status
-* Retrieve payment details
-* Perform lightweight synchronous queries
+### Responsibilities
 
-**Example**
+- process payment commands
+- validate payment requests
+- persist payment state
+- publish payment result events
+- participate in distributed saga flows
+- guarantee idempotent consumption
+- isolate failed Kafka messages through DLT handling
 
+### Position in the system
+
+```text
+Order Service
+   ↓
+Kafka
+   ↓
+Payment Service
+   ↓
+Database
+   ↓
+Kafka (result event)
+   ↓
+Order Service
+````
+
+The Payment Service is a core participant in the event-driven business workflow.
+
+---
+
+## Communication Model
+
+The Payment Service uses a **hybrid communication model**.
+
+### Synchronous Communication
+
+Used for lightweight internal queries such as:
+
+* payment status lookup
+* payment detail retrieval
+* internal diagnostic or reporting access
+
+Typical flow:
+
+```text
+Order Service / API Gateway → Payment Service → Database
 ```
-Order Service -> Payment Service -> Database
+
+This communication is internal and not meant for direct public use.
+
+### Asynchronous Communication
+
+Used for actual payment processing and saga coordination.
+
+Typical flow:
+
+```text
+OrderCreatedEvent
+   ↓
+Payment Service consumes event
+   ↓
+Payment processed
+   ├─ PaymentSucceeded event
+   └─ PaymentFailed event
 ```
 
-This communication:
+This allows:
 
-* Uses service discovery (Eureka)
-* Is load-balanced by the API Gateway
-* Is never exposed publicly
-
----
-
-### Asynchronous Communication (Kafka)
-
-All **payment processing** is handled asynchronously using **Kafka**.
-
-* Order Service publishes a `OrderCreatedEvent` event
-* Payment Service consumes the event
-* Payment Service publishes a result event
-* Order Service continues the Saga flow
-
-This ensures:
-
-* Loose coupling
-* High reliability
-* Resilience to partial failures
+* loose coupling
+* safer distributed processing
+* better resilience under partial failure
 
 ---
 
-## Saga Pattern Integration
-
-### Why Saga?
-
-In a microservices architecture:
-
-* Transactions cannot span multiple services
-* Distributed consistency must be achieved without 2PC
+## Saga Participation
 
 The Payment Service participates in a **choreography-based Saga**.
 
----
+### Why Saga?
 
-### Saga Flow (Simplified)
+In a microservice architecture:
 
-```
+* one distributed transaction cannot span multiple databases safely
+* consistency must be achieved without 2PC
+
+The Payment Service therefore:
+
+* processes its own local transaction
+* publishes the outcome
+* lets other services react asynchronously
+
+### Simplified flow
+
+```text
 Order Service
-   │
-   │  OrderCreatedEvent
-   
+   ↓  OrderCreatedEvent
 Payment Service
-   │
-   ├── PaymentSucceeded -> Kafka
-   │
-   └── PaymentFailed -> Kafka
+   ├─ PaymentSucceeded → Kafka
+   └─ PaymentFailed → Kafka
 ```
 
-Each service:
-
-* Executes a **local transaction**
-* Publishes the outcome
-* Reacts to events from other services
-
----
-
-### Compensation Handling
+### Compensation principle
 
 If a payment fails:
 
-* A failure event is published
-* The Order Service compensates (e.g. cancel order)
+* a failure event is emitted
+* the Order Service performs the compensation action
 
-The Payment Service **never directly calls** the Order Service to roll back.
-
----
-
-## Idempotency (No Duplicate Payments)
-
-### Problem
-
-Kafka provides **at-least-once delivery**.
-This means:
-
-* Messages may be redelivered
-* Consumers may process the same event more than once
-
-Without idempotency, this could lead to:
-
-* Duplicate payments
-* Inconsistent state
+The Payment Service does **not** directly invoke rollback logic in the Order Service.
 
 ---
 
-### Solution
+## Idempotency Strategy
 
-The Payment Service enforces **idempotent processing** using a unique key:
+Kafka provides **at-least-once delivery**, which means the same message may be redelivered.
 
-* `paymentId`
-* `orderId`
-* or Kafka message key
+Without idempotency, this can lead to:
+
+* duplicate payment execution
+* inconsistent state
+* unreliable business behavior
+
+### Idempotency goal
+
+The Payment Service ensures **exactly-once business behavior**, even when Kafka redelivers the same event.
+
+### Strategy
+
+1. Receive the event
+2. Check whether the payment or idempotency key already exists
+3. If already processed → ignore safely
+4. If not processed → execute business logic
+5. Persist the idempotency marker
+
+### Benefits
+
+* duplicate payments are prevented
+* retries are safe
+* processing remains consistent across failures
 
 ---
 
-### Idempotency Strategy
+## Kafka Reliability Model
 
-1. Check if the payment has already been processed
-2. If yes -> ignore the event
-3. If no -> process and persist
-4. Store the idempotency key
+Kafka is the backbone of payment orchestration.
 
-This guarantees:
+### Reliability goals
 
-* Exactly-once business behavior
-* Safe retries
-* Crash-resilient processing
+* decouple Order and Payment services
+* support fault-tolerant processing
+* avoid message loss
+* isolate poison messages
+* improve recovery and diagnosis
+
+### Event flow
+
+```text
+payment-request
+   ↓
+Payment consumer
+   ├─ success → payment-success / payment-failed
+   └─ failure → payment-request.DLT
+```
+
+The service is designed not only to process events, but also to remain operable under failure conditions.
 
 ---
 
-## Retry & Dead Letter Topic (DLT)
+## Dead Letter Topic (DLT)
 
-### Retry Strategy
+The Payment Service supports **Dead Letter Topic (DLT)** handling for non-recoverable Kafka processing failures.
 
-Transient failures (e.g. DB unavailable):
+### Why DLT is needed
 
-* Are retried automatically
-* Use controlled backoff
+Some messages may fail permanently because of:
 
-### Dead Letter Topic
+* invalid business data
+* malformed payloads
+* inconsistent state
+* non-recoverable processing errors
 
-Non-recoverable errors (e.g. invalid amount):
+Instead of retrying forever, these messages are redirected to a DLT.
 
-* Are sent directly to a **DLT**
-* Can be inspected or reprocessed manually
+### DLT purpose
 
-This prevents:
+The Dead Letter Topic provides:
 
-* Infinite retry loops
-* Blocking the consumer
+* failure isolation
+* safer consumer behavior
+* improved operability
+* debugging visibility
+* replay/recovery opportunities
+
+### Conceptual flow
+
+```text
+payment-request
+   ↓
+Payment consumer
+   ├─ success → normal processing
+   └─ failure → payment-request.DLT
+```
+
+### Operational value
+
+DLT events can later be:
+
+* inspected manually
+* replayed after correction
+* used for alerting
+* analyzed in logs and dashboards
+
+This makes the payment pipeline more robust in production systems.
+
+---
+
+## Tech Stack
+
+* **Java 17+**
+* **Spring Boot 3.x**
+* **Spring Data JPA**
+* **Spring Kafka**
+* **Kafka**
+* **JUnit 5**
+* **Mockito**
+* **MockMvc**
+* **Awaitility**
+* **Testcontainers**
+* **spring-kafka-test**
+* **spring-security-test**
+* **spring-cloud-contract-wiremock**
+* **jackson-databind**
+* **Docker**
+
+---
+
+## Project Structure
+
+```text
+src
+ ├── main
+ │   ├── java/com/microtest
+ │   │   ├── event
+ │   │   └── PaymentService
+ │   │       ├── config
+ │   │       ├── controller
+ │   │       ├── dto
+ │   │       ├── entity
+ │   │       ├── enums
+ │   │       ├── exception
+ │   │       ├── kafka 
+ │   │       ├── repository
+ │   │       └── service
+ │   │           └── impl 
+ │   └── resources
+ │       ├── application.yml
+ │       └── bootstrap.yaml 
+ │
+ └── test
+     ├── java/com/microtest/PaymentService
+     │   ├── controller
+     │   ├── integration
+     │   ├── repository
+     │   ├── service
+     │   └── support
+     └── resources
+         └── application-test.yml
+```
+
+---
+
+## Domain Model
+
+### Payment Entity
+
+A payment typically contains:
+
+* payment id
+* order reference
+* amount
+* status
+* timestamps
+
+### Payment Status
+
+| State     | Description                        |
+| --------- | ---------------------------------- |
+| `PENDING` | Payment received but not finalized |
+| `SUCCESS` | Payment processed successfully     |
+| `FAILED`  | Payment processing failed          |
+
+### Idempotency Record
+
+The service also stores an idempotency key or marker to ensure duplicate messages are not processed twice.
 
 ---
 
@@ -189,94 +387,313 @@ This prevents:
 | `payment-request`     | Payment command from Order Service |
 | `payment-success`     | Payment completed successfully     |
 | `payment-failed`      | Payment failed                     |
-| `payment-request.DLT` | Failed messages                    |
+| `payment-request.DLT` | Failed or unprocessable messages   |
 
 ---
 
-## Database Interaction
+## API Endpoints
 
-The Payment Service:
+### Retrieve Payment Status
 
-* Persists payment records
-* Tracks payment status
-* Stores idempotency keys
-* Supports transactional guarantees per message
+```http
+GET /payments/{id}
+```
 
-Each Kafka message is processed within a **local database transaction**.
+Returns payment details or payment status for internal use.
+
+### Internal Payment Query Endpoints
+
+Depending on your implementation, synchronous HTTP endpoints can be used for:
+
+* status retrieval
+* diagnostics
+* lightweight internal lookups
+
+The primary business workflow remains asynchronous through Kafka.
 
 ---
 
-## Service Isolation & Security
+## Kafka Publishing Design
 
-* The Payment Service is **not publicly accessible**
-* It communicates only via:
+A major improvement in this version is the introduction of the **`KafkaPublish`** component.
 
-  * API Gateway (HTTP)
-  * Kafka (async)
-* Security is enforced at the gateway level
-* Internal communication is trusted but isolated
+### Why this component?
+
+The goal is to keep **business logic independent of Kafka internals**.
+
+Instead of embedding `KafkaTemplate` or topic-specific logic directly inside services, event publishing is delegated to a dedicated class.
+
+### Benefits
+
+* cleaner service layer
+* better separation of concerns
+* easier testing
+* easier support for multiple topics and event types
+* easier future extension without modifying business services
+
+### Design intention
+
+```text
+Controller / Listener
+   ↓
+Service
+   ↓
+KafkaPublish
+   ↓
+KafkaTemplate / Kafka internals
+```
+
+This keeps business services focused on payment logic rather than transport details.
+
+---
+
+## Validation & Error Handling
+
+The Payment Service validates:
+
+* business correctness of payment requests
+* payment duplication through idempotency
+* non-recoverable Kafka processing scenarios
+
+### Error handling strategy
+
+* transient failures can be retried
+* non-recoverable failures are redirected to DLT
+* duplicated messages are ignored safely through idempotency logic
+
+### Reliability goals
+
+* avoid duplicate business execution
+* avoid blocking the Kafka consumer
+* preserve failed messages for analysis
+
+---
+
+## Security
+
+* The Payment Service is not publicly accessible
+* It communicates through internal HTTP and Kafka channels
+* Security is enforced at the gateway and service-network level
+* Test support includes `spring-security-test`
+
+---
+
+## Configuration
+
+This service is designed to retrieve configuration from a **Config Server** in cloud environments.
+
+Typical externalized properties include:
+
+* datasource configuration
+* Kafka bootstrap servers
+* topic names
+* DLT topic names
+* server port
+* service registration settings
+
+### Test Configuration
+
+For tests, external dependencies such as Config Server should be disabled.
+
+Example:
+
+```yaml
+spring:
+  cloud:
+    config:
+      enabled: false
+```
+
+---
+
+## Run Locally
+
+### Prerequisites
+
+* Java 17+
+* Maven
+* Running database
+* Kafka broker
+* Config Server running if required by your environment
+* Discovery service running if required by your environment
+
+### Start the service
+
+```bash
+mvn clean spring-boot:run
+```
+
+### Run tests
+
+```bash
+mvn test
+```
+
+---
+
+## Run with Docker
+
+### Build the jar
+
+```bash
+mvn clean package
+```
+
+### Build the Docker image
+
+```bash
+docker build -t payment-service:3.0 .
+```
+
+### Run the container
+
+```bash
+docker run -p 8081:8081 payment-service:3.0
+```
+
+### Example with environment variables
+
+```bash
+docker run -p 8081:8081 \
+  -e SPRING_PROFILES_ACTIVE=docker \
+  -e KAFKA_BOOTSTRAP_SERVERS=localhost:9092 \
+  payment-service:3.0
+```
+
+If your architecture uses Config Server, Discovery, Kafka, or Database, make sure the container can reach them through the correct network configuration.
+
+---
+
+## Testing Strategy
+
+This service includes several layers of tests.
+
+### Repository Tests
+
+Verify:
+
+* payment persistence
+* payment status transitions
+* idempotency persistence
+* repository query behavior
+
+### Unit Tests
+
+Verify:
+
+* payment business logic
+* idempotency handling
+* event publishing decision flow
+* service-level behavior independent of Kafka internals
+
+### Slice Tests
+
+Verify:
+
+* controller mappings
+* HTTP status codes
+* request/response contracts
+* controller-level validation
+
+### Integration Tests
+
+Verify:
+
+* full Spring context behavior
+* Kafka consumption and publication
+* asynchronous workflow correctness
+* DLT routing behavior
+* dependent service stubbing when required
+
+### Integration test dependencies
+
+* `spring-kafka-test`
+* `container-kafka-test`
+* `junit-jupiter`
+* `awaitility`
+* `spring-cloud-contract-wiremock`
+
+### Additional test dependencies
+
+* `spring-security-test`
+* `jackson-databind`
 
 ---
 
 ## Observability
 
-The Payment Service integrates with:
+The service is designed to integrate with a cloud-native observability stack:
 
 * **OpenTelemetry**
-* **Prometheus** (metrics)
-* **Loki** (Logs)
-* **Tempo** (distributed tracing)
-* **Grafana** (dashboards)
-* **Kafka metrics & traces**
+* **Prometheus**
+* **Loki**
+* **Tempo**
+* **Grafana**
+* **Kafka metrics and traces**
 
-This enables:
+This supports:
 
-* End-to-end payment tracing
-* Retry & DLT visibility
-* Per-instance metrics
-* Saga flow analysis
-
----
-
-## Startup Order
-
-The Payment Service depends on:
-
-1. Config Server
-2. Eureka Discovery
-3. Kafka Broker
-4. Database
-
-Once started, it:
-
-* Registers with Eureka
-* Subscribes to Kafka topics
-* Becomes available for Saga participation
+* payment processing tracing
+* retry visibility
+* DLT monitoring
+* idempotency diagnostics
+* saga flow analysis
+* consumer health monitoring
 
 ---
 
-## Why this design?
+## Version History
 
-This design:
+### v3
 
-* Prevents duplicate payments
-* Supports horizontal scaling
-* Survives failures gracefully
-* Aligns with real-world financial systems
-* Follows event-driven microservice best practices
+* Added `KafkaPublish` component to isolate Kafka internals from business logic
+* Improved service design to support multiple topics and event types without modifying business services
+* Added `spring-security-test` and `jackson-databind` for tests
+* Added repository tests
+* Added unit tests
+* Added controller slice tests
+* Added integration test dependencies
+* Added integration tests
 
-It reflects patterns used in **production-grade payment platforms**.
+### v2
+
+* Added Principe of Clean Code
+
+### v1
+
+* Initial payment service foundation
+* Kafka-based payment processing
+* Saga participation
+* Idempotency support
+* Retry and DLT handling foundation
 
 ---
 
-## Summary
+## Roadmap
 
-* Sync & async communication
-* Saga-based payment processing
-* Idempotent message handling
-* Kafka-backed reliability
-* Retry & DLT support
-* Fully observable
+* Add OpenAPI / Swagger documentation
+* Add CI/CD pipeline badges
+* Add DLT replay/reprocessing strategy
+* Add contract tests with Order Service
+* Add advanced payment observability dashboards
+* Add production deployment manifests
 
+---
+
+## Author
+
+**Bah Youne**
+
+Founder & Backend / Full Stack Java Developer
+
+* GitHub: [http://github.com/bahyoune]
+* LinkedIn: [http://linkedin.com/in/younoussa-bah]
+
+
+---
+
+## License
+
+This project is shared for educational, portfolio, and demonstration purposes unless specified otherwise.
 
 

@@ -1,4 +1,4 @@
-package com.microtest.PaymentService.handlingError;
+package com.microtest.PaymentService.exception;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

@@ -1,4 +1,4 @@
-package com.microtest.PaymentService.bean;
+package com.microtest.PaymentService.entity;
 
 import com.microtest.PaymentService.enums.PaymentStatus;
 import jakarta.persistence.*;
